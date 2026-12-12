@@ -158,6 +158,32 @@ it('같은 탭에서 7일이 지나면 다시 열고 일반 닫기는 계속 유
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
+it('같은 탭에서 공지 마감 후 7일 숨김이 끝나도 다시 열지 않는다', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-14T12:00:00+09:00'));
+  signIn();
+  render(<LoginNotice />);
+  fireEvent.click(screen.getByRole('button', { name: '일주일간 안 보기' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  act(() => vi.advanceTimersByTime(7 * 24 * 60 * 60 * 1000));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('열린 공지는 마감 시각에 자동으로 닫지 않고 다음 렌더링에서 제외한다', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-20T23:59:00+09:00'));
+  signIn();
+  const { rerender } = render(<LoginNotice />);
+  const dialog = screen.getByRole('dialog', { name: loginNotice.title });
+
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(dialog).toBeVisible();
+
+  rerender(<LoginNotice />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 it('숨김 만료 후 백그라운드 탭으로 돌아오면 공지를 다시 표시한다', () => {
   vi.useFakeTimers();
   const now = Date.now();

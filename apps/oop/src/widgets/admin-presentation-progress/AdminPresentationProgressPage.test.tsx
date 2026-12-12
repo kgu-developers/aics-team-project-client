@@ -14,7 +14,15 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { validatePresentationProgressSearch } from '~/app/routes/admin.presentation-progress';
 
@@ -62,6 +70,7 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  vi.useRealTimers();
   server.resetHandlers();
   queryClients.splice(0).forEach(queryClient => queryClient.clear());
   setApiAccessToken(null);
@@ -430,6 +439,8 @@ it('제출 이력이 없으면 최신 제출 상세 조회 로딩 문구를 남�
 });
 
 it('저장된 조회 결과가 있어도 재조회 실패 시 평가를 편집 가능하게 표시하지 않는다', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-20T12:00:00+09:00'));
   setApiAccessToken(demoPresentationProfessorAccessToken);
   useAuthStore.setState({
     accessToken: demoPresentationProfessorAccessToken,
