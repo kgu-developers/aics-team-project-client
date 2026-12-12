@@ -19,6 +19,7 @@ export default function LoginNotice() {
   const user = useAuthStore(state => state.currentUser);
 
   if (!hasSession || user?.globalRole !== 'STUDENT') return null;
+  if (Date.now() >= loginNotice.expiresAt) return null;
 
   return <StudentLoginNotice key={user.id} userId={user.id} />;
 }

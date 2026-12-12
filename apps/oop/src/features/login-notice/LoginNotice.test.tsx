@@ -30,6 +30,7 @@ function signIn() {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date('2026-11-13T12:00:00+09:00'));
   localStorage.clear();
   useAuthStore.getState().clearSession();
 });
