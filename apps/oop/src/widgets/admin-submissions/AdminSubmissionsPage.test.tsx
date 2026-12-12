@@ -1962,6 +1962,8 @@ describe('AdminSubmissionsPage', () => {
   });
 
   it('진행 중인 발표 평가는 기존 시작 시각을 유지한 채 조기 종료한다', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T12:00:00+09:00'));
     const milestones = getAdminSectionMilestonesFixture('1')!.content.map(
       milestone =>
         milestone.id === 103

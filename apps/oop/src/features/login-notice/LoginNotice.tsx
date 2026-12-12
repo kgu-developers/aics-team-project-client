@@ -19,6 +19,7 @@ export default function LoginNotice() {
   const user = useAuthStore(state => state.currentUser);
 
   if (!hasSession || user?.globalRole !== 'STUDENT') return null;
+  if (Date.now() >= loginNotice.expiresAt) return null;
 
   return <StudentLoginNotice key={user.id} userId={user.id} />;
 }
@@ -49,10 +50,12 @@ function StudentLoginNotice({ userId }: { userId: string }) {
     };
   }, [hiddenUntil]);
 
+  // Recheck on render; the notice deadline does not schedule a live close.
+  const now = Date.now();
   return (
     <Dialog
       aria-labelledby='login-notice-title'
-      isOpen={!isClosed && hiddenUntil <= Date.now()}
+      isOpen={!isClosed && hiddenUntil <= now && now < loginNotice.expiresAt}
       onOpenChange={isOpen => setIsClosed(!isOpen)}
       width={520}
     >
