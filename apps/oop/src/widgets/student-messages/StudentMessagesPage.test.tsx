@@ -220,6 +220,7 @@ beforeEach(() => {
   useAuthStore.getState().setCurrentUser({ ...demoStudent, teamId: '7' });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   server.resetHandlers();
   server.events.removeAllListeners();
   clients.splice(0).forEach(client => client.clear());
@@ -270,6 +271,9 @@ it('교수자 이름이 누락돼도 학번 대신 역할명을 표시한다', a
 });
 
 it('조회된 교수자 메시지를 열어 기존 대화를 확인하고 같은 대상으로만 답장한다', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(
+    Date.parse('2026-09-17T12:00:00+09:00'),
+  );
   const user = userEvent.setup();
   renderPage();
 

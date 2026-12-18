@@ -183,6 +183,9 @@ beforeAll(() => {
   });
 });
 beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(
+    Date.parse('2026-09-17T12:00:00+09:00'),
+  );
   sessionStorage.clear();
   navigationHistory = createMemoryHistory({ initialEntries: ['/student'] });
   useAuthStore.getState().setCurrentUser(liveHomeUser);

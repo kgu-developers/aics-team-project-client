@@ -98,6 +98,9 @@ importers:
       axios:
         specifier: ^1.13.2
         version: 1.18.1
+      exceljs:
+        specifier: ^4.4.0
+        version: 4.4.0
       lucide-react:
         specifier: ^0.503.0
         version: 0.503.0(react@19.0.0)
@@ -153,9 +156,6 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^4.4.2
         version: 4.7.0(vite@6.4.3(@types/node@22.20.0)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.48.0))
-      exceljs:
-        specifier: ^4.4.0
-        version: 4.4.0
       jsdom:
         specifier: ^30.0.1
         version: 30.0.1

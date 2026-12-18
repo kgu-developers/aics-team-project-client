@@ -36,6 +36,7 @@ import ListPagination from '~/shared/ui/ListPagination/ListPagination';
 import { useActiveAdminSections } from '~/features/admin-course/queries';
 import {
   useAdminPeerEvaluationsQuery,
+  useDownloadAdminPeerEvaluationsMutation,
   useAdminPresentationEvaluationsQuery,
 } from '~/features/admin-evaluation/queries';
 import { AdminMilestoneSubmissionCard } from '~/features/admin-milestone-review/components/AdminMilestoneSubmissionCard';
@@ -375,6 +376,8 @@ export default function AdminSubmissionsPage() {
   );
   const downloadArtifactsMutation =
     useDownloadAdminSubmissionArtifactsMutation();
+  const downloadPeerEvaluationsMutation =
+    useDownloadAdminPeerEvaluationsMutation();
   const search = useSearch({ from: '/admin/submissions' }) as {
     milestoneId?: string;
     sectionId?: string | number;
@@ -676,6 +679,7 @@ export default function AdminSubmissionsPage() {
     () => sortTeamRowsByName(peerEvaluationsQuery.data?.teams ?? []),
     [peerEvaluationsQuery.data?.teams],
   );
+  const peerEvaluationFormId = peerEvaluationsQuery.data?.formId ?? null;
   const presentationTotalScoreSortButton = getPresentationTotalScoreSortButton(
     presentationTotalScoreSort,
   );
@@ -1352,6 +1356,45 @@ export default function AdminSubmissionsPage() {
               />
             ) : peerEvaluationsQuery.data ? (
               <>
+                <div className={styles.evaluationHeader}>
+                  <Text aria-live='polite' color='secondary' role='status'>
+                    {downloadPeerEvaluationsMutation.isPending
+                      ? '분반의 상호평가 엑셀 파일을 준비 중입니다.'
+                      : peerEvaluationFormId === null
+                        ? '상호평가 양식이 없어 엑셀을 내려받을 수 없습니다.'
+                        : '분반의 팀별 원점수와 서술 응답을 한 파일로 내려받습니다.'}
+                  </Text>
+                  <Button
+                    isDisabled={
+                      peerEvaluationTeams.length === 0 ||
+                      peerEvaluationFormId === null ||
+                      downloadPeerEvaluationsMutation.isPending
+                    }
+                    label={
+                      downloadPeerEvaluationsMutation.isPending
+                        ? '엑셀 준비 중'
+                        : '상호평가 엑셀 다운로드'
+                    }
+                    onClick={() => {
+                      if (peerEvaluationFormId === null || !effectiveSectionId)
+                        return;
+                      downloadPeerEvaluationsMutation.mutate({
+                        formId: peerEvaluationFormId,
+                        sectionId: effectiveSectionId,
+                        sectionLabel: selectedSection
+                          ? formatAdminSectionLabel(selectedSection)
+                          : `분반-${effectiveSectionId}`,
+                        teams: peerEvaluationTeams,
+                      });
+                    }}
+                    tooltip={
+                      peerEvaluationFormId === null
+                        ? '상호평가 양식을 만든 뒤 다운로드할 수 있습니다.'
+                        : undefined
+                    }
+                    variant='secondary'
+                  />
+                </div>
                 {peerEvaluationTeams.length === 0 ? (
                   <EmptyState
                     description='상호평가 양식 또는 팀 구성을 확인해 주세요.'
