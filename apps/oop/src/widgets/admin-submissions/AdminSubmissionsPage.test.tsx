@@ -2262,9 +2262,35 @@ describe('AdminSubmissionsPage', () => {
     ).toHaveAttribute('tabindex', '0');
     expect(screen.getByText('2명 제출/2명')).toBeInTheDocument();
     expect(
+      screen.getByRole('button', { name: '상호평가 엑셀 다운로드' }),
+    ).toBeEnabled();
+    expect(
       screen.queryByRole('columnheader', { name: '전체 회의록' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/^마감 /)).not.toBeInTheDocument();
+  });
+
+  it('상호평가 양식이 없으면 다운로드 버튼의 비활성화 이유를 안내한다', async () => {
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.OOP_PEER_EVALUATIONS('1')}`,
+        () =>
+          HttpResponse.json({
+            ...adminPeerEvaluationListFixture,
+            formId: null,
+          }),
+      ),
+    );
+    renderPage('/admin/submissions?milestoneId=peer-review&sectionId=1');
+
+    expect(
+      await screen.findByText(
+        '상호평가 양식이 없어 엑셀을 내려받을 수 없습니다.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '상호평가 엑셀 다운로드' }),
+    ).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('알 수 없는 마일스톤 키는 제출 목록 fixture에서 찾지 않는다', () => {
