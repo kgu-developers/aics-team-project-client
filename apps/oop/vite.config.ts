@@ -30,7 +30,12 @@ export function rewriteDevelopmentSetCookieHeaders(cookies?: string[]) {
 
   return cookies
     .filter(cookie => !issuedCsrfToken || !/^XSRF-TOKEN=;/i.test(cookie))
-    .map(cookie => cookie.replace(/;\s*Domain=kgudevelopers\.monster/gi, ''));
+    .map(cookie =>
+      cookie.replace(
+        /;\s*Domain\s*=\s*\.?(?:dev\.)?kgudevelopers\.monster\s*(?=;|$)/gi,
+        '',
+      ),
+    );
 }
 
 const loopbackProxyHosts = new Set(['localhost', '127.0.0.1', '[::1]']);

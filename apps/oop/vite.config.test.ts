@@ -139,6 +139,31 @@ describe('OOP development server config', () => {
     ]);
   });
 
+  it.each([
+    'Domain=dev.kgudevelopers.monster',
+    'Domain=.dev.kgudevelopers.monster',
+    'Domain=.kgudevelopers.monster',
+    'Domain=kgudevelopers.monster ',
+    'domain = .DEV.kgudevelopers.monster\t',
+  ])('removes %s for localhost', attribute => {
+    const cookie = `XSRF-TOKEN=issued-token; ${attribute}; Path=/; Secure`;
+    expect(rewriteDevelopmentSetCookieHeaders([cookie])).toEqual([
+      'XSRF-TOKEN=issued-token; Path=/; Secure',
+    ]);
+  });
+
+  it('removes a trailing domain without changing the other attributes', () => {
+    const cookie = 'id=1; Secure; HttpOnly; Domain=dev.kgudevelopers.monster ';
+    expect(rewriteDevelopmentSetCookieHeaders([cookie])).toEqual([
+      'id=1; Secure; HttpOnly',
+    ]);
+  });
+
+  it('preserves unrelated cookie domains with a matching prefix', () => {
+    const cookie = 'id=1; Domain=dev.kgudevelopers.monster.example; Path=/';
+    expect(rewriteDevelopmentSetCookieHeaders([cookie])).toEqual([cookie]);
+  });
+
   it('does not install development HTTPS or host-guard plugins', () => {
     const pluginNames = developmentConfig.plugins.map(plugin => plugin.name);
 
