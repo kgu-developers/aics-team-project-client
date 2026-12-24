@@ -595,7 +595,9 @@ describe('AdminCourseDetailPage', () => {
     const button = await screen.findByRole('button', {
       name: '16개 항목 ZIP 다운로드',
     });
-    const summary = screen.getByRole('complementary', { name: '선택한 데이터' });
+    const summary = screen.getByRole('complementary', {
+      name: '선택한 데이터',
+    });
     await user.click(button);
     expect(await within(summary).findByRole('alert')).toHaveTextContent(
       'ZIP 파일을 다운로드하지 못했습니다',
@@ -746,28 +748,28 @@ describe('AdminCourseDetailPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('진행 일정에서 기준일을 선택해 제출물 현황 Excel 다운로드를 준비한다', async () => {
-    const user = userEvent.setup();
-    renderAt('/admin/sections/1?sectionId=1');
+  it('데이터 내보내기에서 기준일 없이 전체 항목을 ZIP으로 선택한다', async () => {
+    setProfessorSession();
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
 
-    await screen.findByRole('table', {
-      name: '분반 진행 일정',
+    const exportPanel = await screen.findByRole('region', {
+      name: '데이터 내보내기',
     });
-    await user.click(
-      screen.getByRole('button', { name: '제출물 현황 다운로드' }),
-    );
-
-    const dialog = screen.getByRole('dialog', {
-      name: '제출물 현황 Excel 다운로드',
-    });
+    expect(within(exportPanel).queryByText('기준일')).not.toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        '선택한 기준일을 기준으로 OOP-01 분반 전체 팀의 제출물 현황을 Excel 파일로 내려받습니다.',
-      ),
+      within(exportPanel).getByText('날짜 기준 선택은 지원하지 않습니다.', {
+        exact: false,
+      }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole('button', { name: '다운로드' }),
-    ).toBeDisabled();
+      within(exportPanel).getByRole('checkbox', { name: '전체 선택' }),
+    ).toBeChecked();
+    expect(
+      within(exportPanel).getByText('전체 16개 중 16개 선택'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+    ).toBeEnabled();
   });
 
   it('진행 일정에서 마일스톤 관리 화면으로 이동한다', async () => {
