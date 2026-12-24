@@ -49,6 +49,7 @@ import {
 import { useAdminOopCourseQuery } from '~/features/admin-course/queries';
 import { useAdminOopSectionsQuery } from '~/features/admin-section/queries';
 import { useDownloadAdminSectionArtifactsExcelMutation } from '~/features/admin-section-artifact/queries';
+import AdminSectionExportPanel from '~/features/admin-section-export/components/AdminSectionExportPanel';
 import EnrollmentImportDialog from '~/features/admin-student-team/components/EnrollmentImportDialog';
 import TeamImportDialog from '~/features/admin-student-team/components/TeamImportDialog';
 import {
@@ -67,7 +68,8 @@ import * as styles from './AdminCourseDetailPage.css';
 import AdminSectionScheduleTable from './AdminSectionScheduleTable';
 
 type UploadFileKind = 'studentRoster' | 'teamRoster';
-export type AdminCourseDetailTab = 'basic' | 'students' | 'teams' | 'survey';
+export type AdminCourseDetailTab =
+  'basic' | 'students' | 'teams' | 'survey' | 'export';
 
 const uploadCopy: Record<
   UploadFileKind,
@@ -131,6 +133,7 @@ export default function AdminCourseDetailPage({
   const toast = useToast();
   const { courseId } = useParams({ from: '/admin/sections/$courseId' });
   const sessionRole = useAuthStore(state => state.sessionRole);
+  const currentUser = useAuthStore(state => state.currentUser);
   const setCurrentUser = useAuthStore(state => state.setCurrentUser);
   const numericCourseId = /^\d+$/.test(courseId) ? Number(courseId) : undefined;
   const courseQuery = useAdminOopCourseQuery(numericCourseId);
@@ -213,8 +216,25 @@ export default function AdminCourseDetailPage({
           `${detailSection.code} 분반 · `,
         )
     : '';
+  const canExport =
+    currentUser?.globalRole === 'PROFESSOR' &&
+    currentUser.sections.some(
+      section => section.id === detailSectionId && section.role === 'PROFESSOR',
+    );
+  const visibleTab = activeTab === 'export' && !canExport ? 'basic' : activeTab;
   const detailRosterStatusQuery =
     useAdminRosterImportStatusQuery(detailSectionId);
+
+  useEffect(() => {
+    if (activeTab !== 'export' || !detailSection || !currentUser || canExport) {
+      return;
+    }
+    setActiveTab('basic');
+    void navigate({
+      replace: true,
+      search: previous => ({ ...previous, tab: undefined }),
+    });
+  }, [activeTab, canExport, currentUser, detailSection, navigate]);
 
   async function refreshCurrentUserSections() {
     if (!sessionRole) return false;
@@ -459,7 +479,8 @@ export default function AdminCourseDetailPage({
                 value === 'basic' ||
                 value === 'students' ||
                 value === 'teams' ||
-                value === 'survey'
+                value === 'survey' ||
+                (value === 'export' && canExport)
               ) {
                 setActiveTab(value);
                 void navigate({
@@ -470,12 +491,13 @@ export default function AdminCourseDetailPage({
                 });
               }
             }}
-            value={activeTab}
+            value={visibleTab}
           >
             <Tab label='기본 설정' value='basic' />
             <Tab label='수강생' value='students' />
             <Tab label='팀 구성' value='teams' />
             <Tab label='사전 정보' value='survey' />
+            {canExport ? <Tab label='데이터 내보내기' value='export' /> : null}
           </TabList>
           <Button
             label='일반 메시지 보내기'
@@ -486,7 +508,7 @@ export default function AdminCourseDetailPage({
         </div>
       ) : null}
 
-      {detailSection && activeTab === 'basic' ? (
+      {detailSection && visibleTab === 'basic' ? (
         <>
           {!hasImportedBothRosters ? dataUploadPanel : null}
           <section
@@ -596,20 +618,28 @@ export default function AdminCourseDetailPage({
         </>
       ) : null}
 
-      {detailSection && (activeTab === 'students' || activeTab === 'teams') ? (
+      {detailSection &&
+      (visibleTab === 'students' || visibleTab === 'teams') ? (
         <AdminStudentTeamManagement
           initialSectionId={String(detailSection.id)}
           isEmbedded
           showSectionFilter={false}
-          view={activeTab}
+          view={visibleTab}
         />
       ) : null}
 
-      {detailSection && activeTab === 'survey' ? (
+      {detailSection && visibleTab === 'survey' ? (
         <AdminPreSurveyResponses
           initialSectionId={String(detailSection.id)}
           sections={uploadSections}
           showSectionSelector={false}
+        />
+      ) : null}
+
+      {detailSection && visibleTab === 'export' && canExport ? (
+        <AdminSectionExportPanel
+          key={detailSection.id}
+          section={detailSection}
         />
       ) : null}
 
