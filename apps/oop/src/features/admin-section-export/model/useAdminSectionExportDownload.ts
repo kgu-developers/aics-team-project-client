@@ -10,10 +10,19 @@ import { saveDownload } from '~/shared/lib/saveDownload';
 
 import { allExportKeys } from '~/features/admin-section-export/model/exportOptions';
 import { useDownloadAdminSectionExportMutation } from '~/features/admin-section-export/queries';
+import { useAuthStore } from '~/features/auth/authStore';
 
-type DownloadState = { isPending: boolean; error: string | null };
+type DownloadState = {
+  isPending: boolean;
+  error: string | null;
+  errorSessionEpoch: number | null;
+};
 
-const idleState: DownloadState = { isPending: false, error: null };
+const idleState: DownloadState = {
+  isPending: false,
+  error: null,
+  errorSessionEpoch: null,
+};
 
 type DownloadStore = {
   states: Record<number, DownloadState>;
@@ -21,7 +30,11 @@ type DownloadStore = {
   select: (sectionId: number, include: AdminSectionExportInclude[]) => void;
   clearError: (sectionId: number) => void;
   claim: (sectionId: number) => boolean;
-  finish: (sectionId: number, error: string | null) => void;
+  finish: (
+    sectionId: number,
+    requestSessionEpoch: number,
+    error: string | null,
+  ) => void;
 };
 
 // This store outlives AdminCourseDetailPage, including route unmounts.
@@ -40,7 +53,11 @@ export const useAdminSectionExportDownloadStore = create<DownloadStore>(
           ? {
               states: {
                 ...current.states,
-                [sectionId]: { ...state, error: null },
+                [sectionId]: {
+                  ...state,
+                  error: null,
+                  errorSessionEpoch: null,
+                },
               },
             }
           : current;
@@ -50,24 +67,37 @@ export const useAdminSectionExportDownloadStore = create<DownloadStore>(
       set(current => ({
         states: {
           ...current.states,
-          [sectionId]: { isPending: true, error: null },
+          [sectionId]: {
+            isPending: true,
+            error: null,
+            errorSessionEpoch: null,
+          },
         },
       }));
       return true;
     },
-    finish: (sectionId, error) =>
+    finish: (sectionId, requestSessionEpoch, error) => {
+      const belongsToCurrentSession =
+        requestSessionEpoch === useAuthStore.getState().sessionEpoch;
       set(current => ({
         states: {
           ...current.states,
-          [sectionId]: { isPending: false, error },
+          [sectionId]: {
+            isPending: false,
+            error: belongsToCurrentSession ? error : null,
+            errorSessionEpoch:
+              belongsToCurrentSession && error ? requestSessionEpoch : null,
+          },
         },
-      })),
+      }));
+    },
   }),
 );
 
 export function useAdminSectionExportDownload() {
   const toast = useToast();
   const mutation = useDownloadAdminSectionExportMutation();
+  const sessionEpoch = useAuthStore(state => state.sessionEpoch);
   const states = useAdminSectionExportDownloadStore(state => state.states);
   const selections = useAdminSectionExportDownloadStore(
     state => state.selections,
@@ -86,6 +116,7 @@ export function useAdminSectionExportDownload() {
     const sectionId = section.id;
     if (include.length === 0 || !claim(sectionId)) return;
 
+    const requestSessionEpoch = useAuthStore.getState().sessionEpoch;
     let errorMessage: string | null = null;
     try {
       const result = await mutation.mutateAsync({
@@ -94,6 +125,7 @@ export function useAdminSectionExportDownload() {
         sectionIds: [sectionId],
         include,
       });
+      if (useAuthStore.getState().sessionEpoch !== requestSessionEpoch) return;
       saveDownload(result.file, result.fileName);
       toast({ body: '데이터 ZIP 파일을 다운로드했어요.' });
     } catch (error) {
@@ -107,7 +139,7 @@ export function useAdminSectionExportDownload() {
               ? '내보내기 조건을 확인해 주세요.'
               : 'ZIP 파일을 다운로드하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.';
     } finally {
-      finish(sectionId, errorMessage);
+      finish(sectionId, requestSessionEpoch, errorMessage);
     }
   }
 
@@ -116,6 +148,12 @@ export function useAdminSectionExportDownload() {
     download,
     select,
     selectionFor: (sectionId: number) => selections[sectionId] ?? allExportKeys,
-    stateFor: (sectionId: number) => states[sectionId] ?? idleState,
+    stateFor: (sectionId: number) => {
+      const state = states[sectionId] ?? idleState;
+      return {
+        isPending: state.isPending,
+        error: state.errorSessionEpoch === sessionEpoch ? state.error : null,
+      };
+    },
   };
 }

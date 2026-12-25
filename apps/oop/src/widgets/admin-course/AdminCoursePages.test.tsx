@@ -756,6 +756,126 @@ describe('AdminCourseDetailPage', () => {
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   });
 
+  it('같은 세션에서는 오류를 유지하고 다시 로그인하면 이전 오류를 숨긴다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    server.use(
+      http.get(`${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`, () =>
+        HttpResponse.json({ code: 'EXPORT_FAILED' }, { status: 503 }),
+      ),
+    );
+
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await user.click(
+      await screen.findByRole('button', {
+        name: '16개 항목 ZIP 다운로드',
+      }),
+    );
+    expect(
+      await screen.findByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+    expect(
+      await screen.findByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    useAuthStore.setState(state => ({
+      sessionEpoch: state.sessionEpoch + 1,
+    }));
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+
+    const button = await screen.findByRole('button', {
+      name: '16개 항목 ZIP 다운로드',
+    });
+    expect(button).toBeEnabled();
+    expect(
+      screen.queryByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('다운로드 중 세션이 바뀌어도 잠금을 유지하고 이전 실패를 새 세션에 표시하지 않는다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          if (requests === 1) {
+            await new Promise<void>(resolve => {
+              finishRequest = resolve;
+            });
+            return HttpResponse.json(
+              { code: 'EXPORT_FAILED' },
+              { status: 503 },
+            );
+          }
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: '16개 항목 ZIP 다운로드',
+      }),
+    );
+    await waitFor(() => expect(requests).toBe(1));
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    useAuthStore.setState(state => ({
+      sessionEpoch: state.sessionEpoch + 1,
+    }));
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+
+    const button = await screen.findByRole('button', {
+      name: '16개 항목 ZIP 다운로드',
+    });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(requests).toBe(1);
+
+    finishRequest?.();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(
+      screen.queryByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).not.toBeInTheDocument();
+    await user.click(button);
+    await waitFor(() => expect(requests).toBe(2));
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+  });
+
   it('전송이 끝나지 않은 ZIP은 저장하지 않고 재시도를 안내한다', async () => {
     const user = userEvent.setup();
     setProfessorSession();
