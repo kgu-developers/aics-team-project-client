@@ -32,6 +32,7 @@ import {
   vi,
 } from 'vitest';
 
+import { useAdminSectionExportDownloadStore } from '~/features/admin-section-export/model/useAdminSectionExportDownload';
 import { useAuthStore } from '~/features/auth/authStore';
 
 import AdminCourseDetailPage from './AdminCourseDetailPage';
@@ -93,6 +94,7 @@ const validZip = Uint8Array.from(
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
+  useAdminSectionExportDownloadStore.setState({ states: {}, selections: {} });
   resetMockSessionState();
   resetAdminCoursesMockData();
   resetAdminSectionsMockData();
@@ -649,6 +651,63 @@ describe('AdminCourseDetailPage', () => {
     expect(
       screen.getByRole('checkbox', { name: '사전 정보' }),
     ).not.toBeChecked();
+    expect(reopenedButton).toBeDisabled();
+    fireEvent.click(reopenedButton);
+    expect(requests).toBe(1);
+
+    finishRequest?.();
+    await waitFor(() => expect(reopenedButton).toBeEnabled());
+    expect(requests).toBe(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(saveClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('다운로드 중 강좌 상세 경로를 떠났다가 돌아와도 다시 요청하지 않는다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          await new Promise<void>(resolve => {
+            finishRequest = resolve;
+          });
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const saveClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('checkbox', { name: '사전 정보' });
+    await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),
+    );
+    await waitFor(() => expect(requests).toBe(1));
+
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+
+    const reopenedButton = await screen.findByRole('button', {
+      name: '15개 항목 ZIP 다운로드',
+    });
     expect(reopenedButton).toBeDisabled();
     fireEvent.click(reopenedButton);
     expect(requests).toBe(1);
