@@ -596,6 +596,70 @@ describe('AdminCourseDetailPage', () => {
     expect(requests).toBe(1);
   });
 
+  it('다운로드 중 탭을 다시 열어도 요청과 파일 저장은 한 번만 한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          await new Promise<void>(resolve => {
+            finishRequest = resolve;
+          });
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const saveClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('checkbox', { name: '사전 정보' });
+    await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: '15개 항목 ZIP 다운로드',
+      }),
+    );
+    await waitFor(() => expect(requests).toBe(1));
+
+    const tabs = screen.getByRole('navigation', {
+      name: '강좌·분반 관리 메뉴',
+    });
+    await user.click(within(tabs).getByRole('button', { name: '기본 설정' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: '데이터 내보내기' }),
+      ).not.toBeInTheDocument(),
+    );
+    await user.click(
+      within(tabs).getByRole('button', { name: '데이터 내보내기' }),
+    );
+    const reopenedButton = await screen.findByRole('button', {
+      name: '15개 항목 ZIP 다운로드',
+    });
+    expect(
+      screen.getByRole('checkbox', { name: '사전 정보' }),
+    ).not.toBeChecked();
+    expect(reopenedButton).toBeDisabled();
+    fireEvent.click(reopenedButton);
+    expect(requests).toBe(1);
+
+    finishRequest?.();
+    await waitFor(() => expect(reopenedButton).toBeEnabled());
+    expect(requests).toBe(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(saveClick).toHaveBeenCalledTimes(1);
+  });
+
   it('다운로드 실패 이유를 유지하고 다시 시도할 수 있다', async () => {
     const user = userEvent.setup();
     setProfessorSession();

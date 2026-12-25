@@ -50,6 +50,7 @@ import { useAdminOopCourseQuery } from '~/features/admin-course/queries';
 import { useAdminOopSectionsQuery } from '~/features/admin-section/queries';
 import { useDownloadAdminSectionArtifactsExcelMutation } from '~/features/admin-section-artifact/queries';
 import AdminSectionExportPanel from '~/features/admin-section-export/components/AdminSectionExportPanel';
+import { useAdminSectionExportDownload } from '~/features/admin-section-export/model/useAdminSectionExportDownload';
 import EnrollmentImportDialog from '~/features/admin-student-team/components/EnrollmentImportDialog';
 import TeamImportDialog from '~/features/admin-student-team/components/TeamImportDialog';
 import {
@@ -167,6 +168,7 @@ export default function AdminCourseDetailPage({
   const [artifactAsOf, setArtifactAsOf] = useState('');
   const artifactDownloadMutation =
     useDownloadAdminSectionArtifactsExcelMutation();
+  const sectionExportDownload = useAdminSectionExportDownload();
 
   const sectionIds = sections.map(section => String(section.id));
   const sectionIdsKey = sectionIds.join('|');
@@ -639,8 +641,22 @@ export default function AdminCourseDetailPage({
 
       {detailSection && visibleTab === 'export' && canExport ? (
         <AdminSectionExportPanel
+          downloadError={sectionExportDownload.stateFor(detailSection.id).error}
+          isDownloading={
+            sectionExportDownload.stateFor(detailSection.id).isPending
+          }
           key={detailSection.id}
+          onClearError={() =>
+            sectionExportDownload.clearError(detailSection.id)
+          }
+          onDownload={include =>
+            void sectionExportDownload.download(detailSection, include)
+          }
+          onSelectionChange={include =>
+            sectionExportDownload.select(detailSection.id, include)
+          }
           section={detailSection}
+          selectedKeys={sectionExportDownload.selectionFor(detailSection.id)}
         />
       ) : null}
 

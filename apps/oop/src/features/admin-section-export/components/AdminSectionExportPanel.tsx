@@ -10,142 +10,53 @@ import {
   CheckboxListItem,
   Heading,
   Text,
-  useToast,
 } from '@aics/design-system';
-import { isAxiosError } from 'axios';
-import { useRef, useState } from 'react';
 
 import { formatAdminSectionLabel } from '~/shared/lib/formatAdminSectionLabel';
-import { saveDownload } from '~/shared/lib/saveDownload';
 
 import { semesterLabel } from '~/features/admin-course/model/courseLabels';
-import { useDownloadAdminSectionExportMutation } from '~/features/admin-section-export/queries';
+import {
+  allExportKeys,
+  exportGroups,
+} from '~/features/admin-section-export/model/exportOptions';
 
 import * as styles from './AdminSectionExportPanel.css';
 
-const exportGroups: {
-  label: string;
-  items: {
-    key: AdminSectionExportInclude;
-    label: string;
-    description?: string;
-  }[];
-}[] = [
-  {
-    label: '팀·수강',
-    items: [
-      { key: 'team', label: '팀 구성' },
-      { key: 'students', label: '수강생' },
-      { key: 'presurvey', label: '사전 정보' },
-    ],
-  },
-  {
-    label: '프로젝트',
-    items: [
-      { key: 'proposal', label: '제안서' },
-      { key: 'topic', label: '주제' },
-      { key: 'midReport', label: '중간 보고서' },
-    ],
-  },
-  {
-    label: '제출·소통',
-    items: [
-      { key: 'submission', label: '제출물' },
-      { key: 'meeting', label: '회의록' },
-      {
-        key: 'message',
-        label: '메시지',
-        description: '팀 쪽지와 제안서·중간보고서 피드백·답변',
-      },
-      { key: 'announcement', label: '공지' },
-    ],
-  },
-  {
-    label: '평가·성적',
-    items: [
-      { key: 'presentationEvaluation', label: '발표 평가' },
-      { key: 'peerEvaluation', label: '상호 평가' },
-      { key: 'grade', label: '성적' },
-    ],
-  },
-  {
-    label: '운영',
-    items: [
-      { key: 'milestone', label: '진행 일정' },
-      { key: 'requiredArtifact', label: '필수 산출물 설정' },
-      { key: 'auditLog', label: '감사 로그' },
-    ],
-  },
-];
-
-const allKeys = exportGroups.flatMap(group =>
-  group.items.map(item => item.key),
-);
-
 export default function AdminSectionExportPanel({
   section,
+  selectedKeys,
+  isDownloading,
+  downloadError,
+  onClearError,
+  onDownload,
+  onSelectionChange,
 }: {
   section: AdminOopSectionDto;
+  selectedKeys: AdminSectionExportInclude[];
+  isDownloading: boolean;
+  downloadError: string | null;
+  onClearError: () => void;
+  onDownload: (include: AdminSectionExportInclude[]) => void;
+  onSelectionChange: (include: AdminSectionExportInclude[]) => void;
 }) {
-  const toast = useToast();
-  const downloadMutation = useDownloadAdminSectionExportMutation();
-  const downloadInFlight = useRef(false);
-  const [selectedKeys, setSelectedKeys] =
-    useState<AdminSectionExportInclude[]>(allKeys);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const allSelected = selectedKeys.length === allKeys.length;
+  const allSelected = selectedKeys.length === allExportKeys.length;
   const selectedSet = new Set(selectedKeys);
 
   function selectKeys(keys: AdminSectionExportInclude[], checked: boolean) {
-    setDownloadError(null);
-    setSelectedKeys(current => {
-      const next = new Set(current);
-      keys.forEach(key => (checked ? next.add(key) : next.delete(key)));
-      return allKeys.filter(key => next.has(key));
-    });
+    onClearError();
+    const next = new Set(selectedKeys);
+    keys.forEach(key => (checked ? next.add(key) : next.delete(key)));
+    onSelectionChange(allExportKeys.filter(key => next.has(key)));
   }
 
   function updateGroup(
     groupKeys: AdminSectionExportInclude[],
     values: string[],
   ) {
-    setDownloadError(null);
-    setSelectedKeys(current => {
-      const next = new Set(current.filter(key => !groupKeys.includes(key)));
-      groupKeys
-        .filter(key => values.includes(key))
-        .forEach(key => next.add(key));
-      return allKeys.filter(key => next.has(key));
-    });
-  }
-
-  async function download() {
-    if (downloadInFlight.current || selectedKeys.length === 0) return;
-    downloadInFlight.current = true;
-    setDownloadError(null);
-    try {
-      const result = await downloadMutation.mutateAsync({
-        year: section.course.year,
-        semester: section.course.semester,
-        sectionIds: [section.id],
-        include: selectedKeys,
-      });
-      saveDownload(result.file, result.fileName);
-      toast({ body: '데이터 ZIP 파일을 다운로드했어요.' });
-    } catch (error) {
-      const status = isAxiosError(error) ? error.response?.status : undefined;
-      setDownloadError(
-        status === 401
-          ? '로그인이 만료되었습니다. 다시 로그인해 주세요.'
-          : status === 403
-            ? '이 분반의 데이터를 내보낼 권한이 없습니다.'
-            : status === 400
-              ? '내보내기 조건을 확인해 주세요.'
-              : 'ZIP 파일을 다운로드하지 못했습니다. 연결 상태를 확인하고 다시 시도해 주세요.',
-      );
-    } finally {
-      downloadInFlight.current = false;
-    }
+    onClearError();
+    const next = new Set(selectedKeys.filter(key => !groupKeys.includes(key)));
+    groupKeys.filter(key => values.includes(key)).forEach(key => next.add(key));
+    onSelectionChange(allExportKeys.filter(key => next.has(key)));
   }
 
   return (
@@ -173,13 +84,13 @@ export default function AdminSectionExportPanel({
         <div className={styles.heading}>
           <Heading level={3}>내보낼 항목</Heading>
           <Text color='secondary' type='supporting'>
-            전체 16개 중 {selectedKeys.length}개 선택
+            전체 {allExportKeys.length}개 중 {selectedKeys.length}개 선택
           </Text>
         </div>
         <CheckboxInput
-          isDisabled={downloadMutation.isPending}
+          isDisabled={isDownloading}
           label='전체 선택'
-          onChange={checked => selectKeys(allKeys, checked)}
+          onChange={checked => selectKeys(allExportKeys, checked)}
           value={
             allSelected
               ? true
@@ -201,7 +112,7 @@ export default function AdminSectionExportPanel({
               <Card key={group.label} padding={4}>
                 <div className={styles.groupHeader}>
                   <CheckboxInput
-                    isDisabled={downloadMutation.isPending}
+                    isDisabled={isDownloading}
                     label={group.label}
                     onChange={checked => selectKeys(groupKeys, checked)}
                     value={
@@ -226,7 +137,7 @@ export default function AdminSectionExportPanel({
                     <CheckboxListItem
                       key={item.key}
                       description={item.description}
-                      isDisabled={downloadMutation.isPending}
+                      isDisabled={isDownloading}
                       label={item.label}
                       value={item.key}
                     />
@@ -272,12 +183,10 @@ export default function AdminSectionExportPanel({
                 </div>
               ) : null}
               <Button
-                isDisabled={
-                  selectedKeys.length === 0 || downloadMutation.isPending
-                }
-                isLoading={downloadMutation.isPending}
+                isDisabled={selectedKeys.length === 0 || isDownloading}
+                isLoading={isDownloading}
                 label={`${selectedKeys.length}개 항목 ZIP 다운로드`}
-                onClick={download}
+                onClick={() => onDownload(selectedKeys)}
                 variant='primary'
               />
             </div>
