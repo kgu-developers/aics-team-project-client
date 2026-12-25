@@ -32,6 +32,7 @@ import {
   vi,
 } from 'vitest';
 
+import { useAdminSectionExportDownloadStore } from '~/features/admin-section-export/model/useAdminSectionExportDownload';
 import { useAuthStore } from '~/features/auth/authStore';
 
 import AdminCourseDetailPage from './AdminCourseDetailPage';
@@ -49,12 +50,14 @@ import {
   createAdminSection,
   removeAdminSectionFixture,
   resetAdminSectionsMockData,
+  setAdminSectionProfessorFixture,
   updateAdminSectionFixture,
 } from '~/mocks/data/adminSections';
 import {
   demoAdmin,
   demoAdminAccessToken,
   demoAccessToken,
+  demoPresentationProfessor,
   demoPresentationProfessorAccessToken,
   demoUserAccounts,
 } from '~/mocks/data/users';
@@ -81,9 +84,17 @@ const server = setupServer(
   ...sectionHandlers,
 );
 const queryClients: QueryClient[] = [];
+// A complete ZIP with an empty README.txt entry.
+const validZip = Uint8Array.from(
+  atob(
+    'UEsDBBQAAAAAAAAAIQAAAAAAAAAAAAAAAAAKAAAAUkVBRE1FLnR4dFBLAQIUABQAAAAAAAAAIQAAAAAAAAAAAAAAAAAKAAAAAAAAAAAAAACAAQAAAABSRUFETUUudHh0UEsFBgAAAAABAAEAOAAAACgAAAAAAA==',
+  ),
+  character => character.charCodeAt(0),
+).buffer;
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
+  useAdminSectionExportDownloadStore.setState({ states: {}, selections: {} });
   resetMockSessionState();
   resetAdminCoursesMockData();
   resetAdminSectionsMockData();
@@ -105,6 +116,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   server.resetHandlers();
+  vi.restoreAllMocks();
   queryClients.splice(0).forEach(queryClient => queryClient.clear());
   resetMockSessionState();
   setApiAccessToken(null);
@@ -150,7 +162,10 @@ function renderAt(initialEntry: string) {
     path: '/$courseId',
     validateSearch: (
       search: Record<string, unknown>,
-    ): { sectionId?: number; tab?: 'students' | 'teams' | 'survey' } => ({
+    ): {
+      sectionId?: number;
+      tab?: 'students' | 'teams' | 'survey' | 'export';
+    } => ({
       sectionId:
         typeof search.sectionId === 'number' ? search.sectionId : undefined,
       tab:
@@ -158,7 +173,8 @@ function renderAt(initialEntry: string) {
           ? 'students'
           : search.tab === 'students' ||
               search.tab === 'teams' ||
-              search.tab === 'survey'
+              search.tab === 'survey' ||
+              search.tab === 'export'
             ? search.tab
             : undefined,
     }),
@@ -202,6 +218,23 @@ function renderAt(initialEntry: string) {
     </AstryxThemeProvider>,
   );
   return router;
+}
+
+function setProfessorSession(ownsSection = true) {
+  if (ownsSection) {
+    setAdminSectionProfessorFixture(1, demoPresentationProfessor.studentNumber);
+  }
+  const account = demoUserAccounts.find(
+    candidate =>
+      candidate.user.studentNumber === demoPresentationProfessor.studentNumber,
+  )!;
+  mockSessionResponseHeaders(issueMockSession(account));
+  setApiAccessToken(demoPresentationProfessorAccessToken);
+  useAuthStore.setState({
+    accessToken: demoPresentationProfessorAccessToken,
+    currentUser: demoPresentationProfessor,
+    sessionRole: 'ADMIN',
+  });
 }
 
 async function openAssistantDialog(user: UserEvent) {
@@ -420,6 +453,473 @@ describe('AdminCoursesPage', () => {
 });
 
 describe('AdminCourseDetailPage', () => {
+  it('조교에게 데이터 내보내기 탭을 표시하지 않는다', async () => {
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+
+    await screen.findByRole('table', { name: '선택한 분반 기본 설정' });
+    expect(
+      screen.queryByRole('button', { name: '데이터 내보내기' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.state.location.search.tab).toBeUndefined(),
+    );
+  });
+
+  it('다른 교수가 담당한 분반에는 데이터 내보내기 탭을 표시하지 않는다', async () => {
+    setProfessorSession(false);
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+
+    await screen.findByRole('table', {
+      name: '선택한 분반 기본 설정',
+    });
+    expect(
+      screen.queryByRole('button', { name: '데이터 내보내기' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.state.location.search.tab).toBeUndefined(),
+    );
+  });
+
+  it('교수가 현재 분반의 선택한 항목만 ZIP으로 요청한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+
+    let requestUrl = '';
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        ({ request }) => {
+          requestUrl = request.url;
+          return HttpResponse.arrayBuffer(validZip, {
+            headers: {
+              'Content-Disposition':
+                "attachment; filename*=UTF-8''section-export.zip",
+              'Content-Type': 'application/zip',
+            },
+          });
+        },
+      ),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    let downloadedFileName = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadedFileName = this.download;
+    });
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    expect(
+      await screen.findByRole('heading', { name: '데이터 내보내기' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('전체 16개 중 16개 선택')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: '전체 선택' }));
+    expect(
+      screen.getByRole('button', { name: '0개 항목 ZIP 다운로드' }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: '제안서' }));
+    await user.click(screen.getByRole('checkbox', { name: '메시지' }));
+    await user.click(
+      screen.getByRole('button', { name: '2개 항목 ZIP 다운로드' }),
+    );
+
+    await waitFor(() => expect(requestUrl).not.toBe(''));
+    const params = new URL(requestUrl).searchParams;
+    expect(params.get('year')).toBe('2026');
+    expect(params.get('semester')).toBe('FALL');
+    expect(params.getAll('sectionIds')).toEqual(['1']);
+    expect(new Set(params.getAll('include'))).toEqual(
+      new Set(['proposal', 'message']),
+    );
+    await waitFor(() => expect(downloadedFileName).toBe('section-export.zip'));
+  });
+
+  it('상위 항목 선택 후 하위 항목을 빼면 일부 선택과 요약을 갱신한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('heading', { name: '데이터 내보내기' });
+
+    await user.click(screen.getByRole('checkbox', { name: '전체 선택' }));
+    await user.click(screen.getByRole('checkbox', { name: '팀·수강' }));
+    expect(screen.getByRole('checkbox', { name: '사전 정보' })).toBeChecked();
+    await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
+
+    expect(
+      screen.getByRole('checkbox', { name: '팀·수강' }),
+    ).toBePartiallyChecked();
+    expect(
+      screen.getByRole('checkbox', { name: '전체 선택' }),
+    ).toBePartiallyChecked();
+    const summary = screen.getByRole('complementary', {
+      name: '선택한 데이터',
+    });
+    expect(within(summary).getByText('팀·수강 · 2개')).toBeInTheDocument();
+    expect(within(summary).queryByText('사전 정보')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '2개 항목 ZIP 다운로드' }),
+    ).toBeEnabled();
+    await user.click(screen.getByRole('checkbox', { name: '팀·수강' }));
+    expect(screen.getByRole('checkbox', { name: '사전 정보' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '팀·수강' })).toBeChecked();
+  });
+
+  it('다운로드를 연속으로 눌러도 요청은 하나만 보낸다', async () => {
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          await new Promise<void>(resolve => {
+            finishRequest = resolve;
+          });
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    const button = await screen.findByRole('button', {
+      name: '16개 항목 ZIP 다운로드',
+    });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(requests).toBe(1));
+    expect(button).toBeDisabled();
+    finishRequest?.();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(requests).toBe(1);
+  });
+
+  it('다운로드 중 탭을 다시 열어도 요청과 파일 저장은 한 번만 한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          await new Promise<void>(resolve => {
+            finishRequest = resolve;
+          });
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const saveClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('checkbox', { name: '사전 정보' });
+    await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: '15개 항목 ZIP 다운로드',
+      }),
+    );
+    await waitFor(() => expect(requests).toBe(1));
+
+    const tabs = screen.getByRole('navigation', {
+      name: '강좌·분반 관리 메뉴',
+    });
+    await user.click(within(tabs).getByRole('button', { name: '기본 설정' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: '데이터 내보내기' }),
+      ).not.toBeInTheDocument(),
+    );
+    await user.click(
+      within(tabs).getByRole('button', { name: '데이터 내보내기' }),
+    );
+    const reopenedButton = await screen.findByRole('button', {
+      name: '15개 항목 ZIP 다운로드',
+    });
+    expect(
+      screen.getByRole('checkbox', { name: '사전 정보' }),
+    ).not.toBeChecked();
+    expect(reopenedButton).toBeDisabled();
+    fireEvent.click(reopenedButton);
+    expect(requests).toBe(1);
+
+    finishRequest?.();
+    await waitFor(() => expect(reopenedButton).toBeEnabled());
+    expect(requests).toBe(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(saveClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('다운로드 중 강좌 상세 경로를 떠났다가 돌아와도 다시 요청하지 않는다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          await new Promise<void>(resolve => {
+            finishRequest = resolve;
+          });
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const saveClick = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('checkbox', { name: '사전 정보' });
+    await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),
+    );
+    await waitFor(() => expect(requests).toBe(1));
+
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+
+    const reopenedButton = await screen.findByRole('button', {
+      name: '15개 항목 ZIP 다운로드',
+    });
+    expect(reopenedButton).toBeDisabled();
+    fireEvent.click(reopenedButton);
+    expect(requests).toBe(1);
+
+    finishRequest?.();
+    await waitFor(() => expect(reopenedButton).toBeEnabled());
+    expect(requests).toBe(1);
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(saveClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('다운로드 실패 이유를 유지하고 다시 시도할 수 있다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    server.use(
+      http.get(`${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`, () => {
+        requests += 1;
+        return requests === 1
+          ? HttpResponse.json({ code: 'EXPORT_FAILED' }, { status: 503 })
+          : HttpResponse.arrayBuffer(validZip);
+      }),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    const button = await screen.findByRole('button', {
+      name: '16개 항목 ZIP 다운로드',
+    });
+    const summary = screen.getByRole('complementary', {
+      name: '선택한 데이터',
+    });
+    await user.click(button);
+    expect(await within(summary).findByRole('alert')).toHaveTextContent(
+      'ZIP 파일을 다운로드하지 못했습니다',
+    );
+    expect(button).toBeEnabled();
+
+    await user.click(button);
+    await waitFor(() => expect(requests).toBe(2));
+    await waitFor(() =>
+      expect(within(summary).queryByRole('alert')).not.toBeInTheDocument(),
+    );
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it('같은 세션에서는 오류를 유지하고 다시 로그인하면 이전 오류를 숨긴다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    server.use(
+      http.get(`${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`, () =>
+        HttpResponse.json({ code: 'EXPORT_FAILED' }, { status: 503 }),
+      ),
+    );
+
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await user.click(
+      await screen.findByRole('button', {
+        name: '16개 항목 ZIP 다운로드',
+      }),
+    );
+    expect(
+      await screen.findByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+    expect(
+      await screen.findByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    useAuthStore.setState(state => ({
+      sessionEpoch: state.sessionEpoch + 1,
+    }));
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+
+    const button = await screen.findByRole('button', {
+      name: '16개 항목 ZIP 다운로드',
+    });
+    expect(button).toBeEnabled();
+    expect(
+      screen.queryByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('다운로드 중 세션이 바뀌어도 잠금을 유지하고 이전 실패를 새 세션에 표시하지 않는다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requests = 0;
+    let finishRequest: (() => void) | undefined;
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        async () => {
+          requests += 1;
+          if (requests === 1) {
+            await new Promise<void>(resolve => {
+              finishRequest = resolve;
+            });
+            return HttpResponse.json(
+              { code: 'EXPORT_FAILED' },
+              { status: 503 },
+            );
+          }
+          return HttpResponse.arrayBuffer(validZip);
+        },
+      ),
+    );
+    const createObjectURL = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: '16개 항목 ZIP 다운로드',
+      }),
+    );
+    await waitFor(() => expect(requests).toBe(1));
+    await user.click(screen.getByRole('link', { name: '강좌·분반 관리' }));
+    await screen.findByRole('table', {
+      name: '객체지향 프로그래밍 · 2026년 2학기 분반 목록',
+    });
+    useAuthStore.setState(state => ({
+      sessionEpoch: state.sessionEpoch + 1,
+    }));
+    await router.navigate({
+      params: { courseId: '1' },
+      search: { sectionId: 1, tab: 'export' },
+      to: '/admin/sections/$courseId',
+    });
+
+    const button = await screen.findByRole('button', {
+      name: '16개 항목 ZIP 다운로드',
+    });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(requests).toBe(1);
+
+    finishRequest?.();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(
+      screen.queryByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).not.toBeInTheDocument();
+    await user.click(button);
+    await waitFor(() => expect(requests).toBe(2));
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+  });
+
+  it('전송이 끝나지 않은 ZIP은 저장하지 않고 재시도를 안내한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    server.use(
+      http.get(`${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`, () =>
+        HttpResponse.arrayBuffer(new Uint8Array([80, 75, 3, 4]).buffer),
+      ),
+    );
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL');
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('heading', { name: '데이터 내보내기' });
+    await user.click(
+      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+    );
+
+    expect(
+      await screen.findByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).toBeInTheDocument();
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('내보내기 권한이 거부되면 파일을 저장하지 않고 이유를 표시한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    server.use(
+      http.get(`${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`, () =>
+        HttpResponse.json({ code: 'FORBIDDEN' }, { status: 403 }),
+      ),
+    );
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL');
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('heading', { name: '데이터 내보내기' });
+    await user.click(
+      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+    );
+
+    expect(
+      await screen.findByText('이 분반의 데이터를 내보낼 권한이 없습니다.'),
+    ).toBeInTheDocument();
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
   it('분반 없는 상세 주소는 목록으로 이동하고 목록에서 선택한 분반을 연다', async () => {
     const user = userEvent.setup();
     createAdminSection({
@@ -534,16 +1034,16 @@ describe('AdminCourseDetailPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('진행 일정에서 기준일을 선택해 제출물 현황 Excel 다운로드를 준비한다', async () => {
+  it('진행 일정에서 제출물 현황 Excel 다운로드 대화상자를 연다', async () => {
     const user = userEvent.setup();
     renderAt('/admin/sections/1?sectionId=1');
 
-    await screen.findByRole('table', {
-      name: '분반 진행 일정',
-    });
-    await user.click(
-      screen.getByRole('button', { name: '제출물 현황 다운로드' }),
+    const button = await screen.findByRole(
+      'button',
+      { name: '제출물 현황 다운로드' },
+      { timeout: 5000 },
     );
+    await user.click(button);
 
     const dialog = screen.getByRole('dialog', {
       name: '제출물 현황 Excel 다운로드',
@@ -553,9 +1053,34 @@ describe('AdminCourseDetailPage', () => {
         '선택한 기준일을 기준으로 OOP-01 분반 전체 팀의 제출물 현황을 Excel 파일로 내려받습니다.',
       ),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText('기준일')).toBeInTheDocument();
     expect(
       within(dialog).getByRole('button', { name: '다운로드' }),
     ).toBeDisabled();
+  });
+
+  it('데이터 내보내기에서 기준일 없이 전체 항목을 ZIP으로 선택한다', async () => {
+    setProfessorSession();
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+
+    const exportPanel = await screen.findByRole('region', {
+      name: '데이터 내보내기',
+    });
+    expect(within(exportPanel).queryByText('기준일')).not.toBeInTheDocument();
+    expect(
+      within(exportPanel).getByText('날짜 기준 선택은 지원하지 않습니다.', {
+        exact: false,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(exportPanel).getByRole('checkbox', { name: '전체 선택' }),
+    ).toBeChecked();
+    expect(
+      within(exportPanel).getByText('전체 16개 중 16개 선택'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+    ).toBeEnabled();
   });
 
   it('진행 일정에서 마일스톤 관리 화면으로 이동한다', async () => {

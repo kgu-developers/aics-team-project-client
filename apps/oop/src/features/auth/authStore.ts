@@ -12,6 +12,8 @@ type AuthState = {
   /** Development mock compatibility only. Production auth uses HttpOnly cookies. */
   accessToken: string | null;
   currentUser: CurrentUser | null;
+  /** Changes whenever an authentication session starts or ends. */
+  sessionEpoch: number;
   /** Shown once on the login screen, then cleared by `consumeSessionEndReason`. */
   sessionEndReason: SessionEndReason | null;
   markAuthenticated: (role: AuthSessionRole) => void;
@@ -26,27 +28,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   sessionRole: null,
   accessToken: null,
   currentUser: null,
+  sessionEpoch: 0,
   sessionEndReason: null,
   markAuthenticated: sessionRole => {
     setApiSessionActive(true);
-    set({ isAuthenticated: true, sessionEndReason: null, sessionRole });
+    set(state => ({
+      isAuthenticated: true,
+      sessionEndReason: null,
+      sessionEpoch: state.sessionEpoch + 1,
+      sessionRole,
+    }));
   },
   setAccessToken: accessToken => {
     setApiSessionActive(true);
     setApiAccessToken(accessToken);
-    set({ accessToken, isAuthenticated: true });
+    set(state => ({
+      accessToken,
+      isAuthenticated: true,
+      sessionEpoch: state.sessionEpoch + 1,
+    }));
   },
   setCurrentUser: currentUser => set({ currentUser }),
   clearSession: reason => {
     setApiSessionActive(false);
     setApiAccessToken(null);
-    set({
+    set(state => ({
       accessToken: null,
       currentUser: null,
       isAuthenticated: false,
       sessionEndReason: reason ?? null,
+      sessionEpoch: state.sessionEpoch + 1,
       sessionRole: null,
-    });
+    }));
   },
   consumeSessionEndReason: () => {
     const reason = get().sessionEndReason;

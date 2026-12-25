@@ -6,7 +6,7 @@ AICS/OOP의 Astryx integration boundary다. 이 패키지는 독자적인 디자
 
 ## Current runtime contract
 
-- Runtime: `@astryxdesign/core@0.2.0`
+- Runtime: `@astryxdesign/core@0.6.3`
 - `src/styles.css`: Astryx reset을 먼저, core CSS를 다음에 import한다.
 - `src/theme/oopTheme.ts`: Astryx semantic token contract를 유지하며 OOP 승인 theme override만 둔다.
 - `src/provider/AstryxThemeProvider.tsx`: consuming app의 theme wiring을 담당한다.
@@ -16,7 +16,7 @@ AICS/OOP의 Astryx integration boundary다. 이 패키지는 독자적인 디자
 현재 export inventory:
 
 ```text
-Avatar, Badge, Button, Card, Collapsible, CollapsibleGroup, Divider
+Avatar, Badge, Button, Card, CheckboxInput, Collapsible, CollapsibleGroup, Divider
 EmptyState, FileInput, IconButton, MetadataList, MetadataListItem, StatusDot, Tooltip
 HStack, VStack
 Text, Heading

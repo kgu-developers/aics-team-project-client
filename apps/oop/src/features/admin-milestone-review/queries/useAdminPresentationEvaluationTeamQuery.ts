@@ -1,13 +1,17 @@
 import { fetchAdminPresentationEvaluationTeam } from '@aics/api-client';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { adminPresentationEvaluationKeys } from './adminPresentationEvaluationKeys';
+
+type PresentationEvaluationTeam = Awaited<
+  ReturnType<typeof fetchAdminPresentationEvaluationTeam>
+>;
 
 export function useAdminPresentationEvaluationTeamQuery(
   sectionId: string | undefined,
   teamId: number | undefined,
   milestoneId: string | undefined,
-) {
+): UseQueryResult<PresentationEvaluationTeam> {
   return useQuery({
     enabled: Boolean(sectionId && teamId !== undefined),
     queryKey: [
