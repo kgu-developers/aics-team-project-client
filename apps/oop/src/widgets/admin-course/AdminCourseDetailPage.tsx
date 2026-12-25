@@ -218,6 +218,7 @@ export default function AdminCourseDetailPage({
     : '';
   const canExport =
     currentUser?.globalRole === 'PROFESSOR' &&
+    detailSection?.professor.studentNumber === currentUser.studentNumber &&
     currentUser.sections.some(
       section => section.id === detailSectionId && section.role === 'PROFESSOR',
     );

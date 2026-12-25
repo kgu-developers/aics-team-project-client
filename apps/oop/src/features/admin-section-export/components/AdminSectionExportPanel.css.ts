@@ -68,7 +68,7 @@ export const summaryItems = style({
 export const downloadError = style({
   background: 'var(--color-background-muted)',
   border: '1px solid var(--color-border-emphasized)',
-  borderRadius: 'var(--radius-md)',
+  borderRadius: tokens.radius.element,
   padding: tokens.spacing[3],
 });
 

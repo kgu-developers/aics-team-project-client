@@ -49,6 +49,7 @@ import {
   createAdminSection,
   removeAdminSectionFixture,
   resetAdminSectionsMockData,
+  setAdminSectionProfessorFixture,
   updateAdminSectionFixture,
 } from '~/mocks/data/adminSections';
 import {
@@ -82,6 +83,13 @@ const server = setupServer(
   ...sectionHandlers,
 );
 const queryClients: QueryClient[] = [];
+// A complete ZIP with an empty README.txt entry.
+const validZip = Uint8Array.from(
+  atob(
+    'UEsDBBQAAAAAAAAAIQAAAAAAAAAAAAAAAAAKAAAAUkVBRE1FLnR4dFBLAQIUABQAAAAAAAAAIQAAAAAAAAAAAAAAAAAKAAAAAAAAAAAAAACAAQAAAABSRUFETUUudHh0UEsFBgAAAAABAAEAOAAAACgAAAAAAA==',
+  ),
+  character => character.charCodeAt(0),
+).buffer;
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 beforeEach(() => {
@@ -210,7 +218,10 @@ function renderAt(initialEntry: string) {
   return router;
 }
 
-function setProfessorSession() {
+function setProfessorSession(ownsSection = true) {
+  if (ownsSection) {
+    setAdminSectionProfessorFixture(1, demoPresentationProfessor.studentNumber);
+  }
   const account = demoUserAccounts.find(
     candidate =>
       candidate.user.studentNumber === demoPresentationProfessor.studentNumber,
@@ -452,6 +463,21 @@ describe('AdminCourseDetailPage', () => {
     );
   });
 
+  it('다른 교수가 담당한 분반에는 데이터 내보내기 탭을 표시하지 않는다', async () => {
+    setProfessorSession(false);
+    const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
+
+    await screen.findByRole('table', {
+      name: '선택한 분반 기본 설정',
+    });
+    expect(
+      screen.queryByRole('button', { name: '데이터 내보내기' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.state.location.search.tab).toBeUndefined(),
+    );
+  });
+
   it('교수가 현재 분반의 선택한 항목만 ZIP으로 요청한다', async () => {
     const user = userEvent.setup();
     setProfessorSession();
@@ -462,16 +488,13 @@ describe('AdminCourseDetailPage', () => {
         `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
         ({ request }) => {
           requestUrl = request.url;
-          return HttpResponse.arrayBuffer(
-            new Uint8Array([80, 75, 5, 6]).buffer,
-            {
-              headers: {
-                'Content-Disposition':
-                  "attachment; filename*=UTF-8''section-export.zip",
-                'Content-Type': 'application/zip',
-              },
+          return HttpResponse.arrayBuffer(validZip, {
+            headers: {
+              'Content-Disposition':
+                "attachment; filename*=UTF-8''section-export.zip",
+              'Content-Type': 'application/zip',
             },
-          );
+          });
         },
       ),
     );
@@ -552,9 +575,7 @@ describe('AdminCourseDetailPage', () => {
           await new Promise<void>(resolve => {
             finishRequest = resolve;
           });
-          return HttpResponse.arrayBuffer(
-            new Uint8Array([80, 75, 5, 6]).buffer,
-          );
+          return HttpResponse.arrayBuffer(validZip);
         },
       ),
     );
@@ -584,7 +605,7 @@ describe('AdminCourseDetailPage', () => {
         requests += 1;
         return requests === 1
           ? HttpResponse.json({ code: 'EXPORT_FAILED' }, { status: 503 })
-          : HttpResponse.arrayBuffer(new Uint8Array([80, 75, 5, 6]).buffer);
+          : HttpResponse.arrayBuffer(validZip);
       }),
     );
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:section-export');
@@ -610,6 +631,28 @@ describe('AdminCourseDetailPage', () => {
       expect(within(summary).queryByRole('alert')).not.toBeInTheDocument(),
     );
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it('전송이 끝나지 않은 ZIP은 저장하지 않고 재시도를 안내한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    server.use(
+      http.get(`${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`, () =>
+        HttpResponse.arrayBuffer(new Uint8Array([80, 75, 3, 4]).buffer),
+      ),
+    );
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL');
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('heading', { name: '데이터 내보내기' });
+    await user.click(
+      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+    );
+
+    expect(
+      await screen.findByText(/ZIP 파일을 다운로드하지 못했습니다/),
+    ).toBeInTheDocument();
+    expect(createObjectURL).not.toHaveBeenCalled();
   });
 
   it('내보내기 권한이 거부되면 파일을 저장하지 않고 이유를 표시한다', async () => {
@@ -746,6 +789,31 @@ describe('AdminCourseDetailPage', () => {
     expect(
       screen.queryByRole('button', { name: /사전 정보 (펼치기|접기)/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it('진행 일정에서 제출물 현황 Excel 다운로드 대화상자를 연다', async () => {
+    const user = userEvent.setup();
+    renderAt('/admin/sections/1?sectionId=1');
+
+    const button = await screen.findByRole(
+      'button',
+      { name: '제출물 현황 다운로드' },
+      { timeout: 5000 },
+    );
+    await user.click(button);
+
+    const dialog = screen.getByRole('dialog', {
+      name: '제출물 현황 Excel 다운로드',
+    });
+    expect(
+      within(dialog).getByText(
+        '선택한 기준일을 기준으로 OOP-01 분반 전체 팀의 제출물 현황을 Excel 파일로 내려받습니다.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('기준일')).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: '다운로드' }),
+    ).toBeDisabled();
   });
 
   it('데이터 내보내기에서 기준일 없이 전체 항목을 ZIP으로 선택한다', async () => {

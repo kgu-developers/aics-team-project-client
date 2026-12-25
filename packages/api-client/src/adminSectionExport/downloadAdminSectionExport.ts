@@ -20,6 +20,90 @@ function downloadFileName(contentDisposition: unknown, fallback: string) {
   return contentDisposition.match(/filename="?([^";]+)"?/i)?.[1] ?? fallback;
 }
 
+function hasCompleteZipDirectory(bytes: Uint8Array) {
+  if (bytes.length < 22) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const firstPossibleEnd = Math.max(0, bytes.length - 22 - 0xffff);
+
+  function validDirectory(
+    start: number,
+    size: number,
+    count: number,
+    end: number,
+  ) {
+    if (
+      ![start, size, count].every(Number.isSafeInteger) ||
+      start < 0 ||
+      size < 0 ||
+      count < 1 ||
+      start + size !== end ||
+      count > size / 46
+    )
+      return false;
+    if (count > 0 && view.getUint32(0, true) !== 0x04034b50) return false;
+
+    let position = start;
+    for (let entry = 0; entry < count; entry += 1) {
+      if (position + 46 > end || view.getUint32(position, true) !== 0x02014b50)
+        return false;
+      position +=
+        46 +
+        view.getUint16(position + 28, true) +
+        view.getUint16(position + 30, true) +
+        view.getUint16(position + 32, true);
+      if (position > end) return false;
+    }
+    return position === end;
+  }
+
+  for (let end = bytes.length - 22; end >= firstPossibleEnd; end -= 1) {
+    if (
+      view.getUint32(end, true) !== 0x06054b50 ||
+      end + 22 + view.getUint16(end + 20, true) !== bytes.length ||
+      view.getUint16(end + 4, true) !== 0 ||
+      view.getUint16(end + 6, true) !== 0 ||
+      view.getUint16(end + 8, true) !== view.getUint16(end + 10, true)
+    )
+      continue;
+
+    const count = view.getUint16(end + 10, true);
+    const size = view.getUint32(end + 12, true);
+    const start = view.getUint32(end + 16, true);
+    if (count !== 0xffff && size !== 0xffffffff && start !== 0xffffffff) {
+      if (validDirectory(start, size, count, end)) return true;
+      continue;
+    }
+
+    // Large archives have a ZIP64 directory and locator before the usual end record.
+    const locator = end - 20;
+    if (
+      locator < 0 ||
+      view.getUint32(locator, true) !== 0x07064b50 ||
+      view.getUint32(locator + 16, true) !== 1
+    )
+      continue;
+    const zip64End = Number(view.getBigUint64(locator + 8, true));
+    if (
+      !Number.isSafeInteger(zip64End) ||
+      zip64End < 0 ||
+      zip64End + 56 > locator ||
+      view.getUint32(zip64End, true) !== 0x06064b50 ||
+      zip64End + 12 + Number(view.getBigUint64(zip64End + 4, true)) !== locator
+    )
+      continue;
+    if (
+      validDirectory(
+        Number(view.getBigUint64(zip64End + 48, true)),
+        Number(view.getBigUint64(zip64End + 40, true)),
+        Number(view.getBigUint64(zip64End + 32, true)),
+        zip64End,
+      )
+    )
+      return true;
+  }
+  return false;
+}
+
 export async function downloadAdminSectionExport({
   year,
   semester,
@@ -43,8 +127,10 @@ export async function downloadAdminSectionExport({
     { responseType: 'arraybuffer' },
   );
   const bytes = new Uint8Array(response.data);
-  if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-    throw new Error('유효하지 않은 ZIP 응답입니다.');
+  if (!hasCompleteZipDirectory(bytes)) {
+    throw new Error(
+      'ZIP 파일이 완전히 전송되지 않았습니다. 다시 시도해 주세요.',
+    );
   }
   const fallbackName = `${year}-${semester}_분반-${sectionIds.join('-')}_데이터.zip`;
 

@@ -269,6 +269,24 @@ export function updateAdminSectionFixture(
   );
 }
 
+export function setAdminSectionProfessorFixture(
+  sectionId: number,
+  studentNumber: string,
+) {
+  const section = sections.find(item => item.id === sectionId);
+  if (!section) return false;
+  sections = sections.map(item =>
+    item.id === sectionId
+      ? {
+          ...item,
+          professor: { ...item.professor, studentNumber },
+        }
+      : item,
+  );
+  persistSectionState();
+  return true;
+}
+
 export function removeAdminSectionFixture(sectionId: number) {
   const section = sections.find(item => item.id === sectionId);
   if (!section) return false;
