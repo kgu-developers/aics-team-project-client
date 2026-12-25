@@ -5,6 +5,10 @@ import type {
 import { apiClient } from '../client';
 import { ENDPOINTS } from '../constants/endpoints';
 
+// The server allows 30 minutes for the async ZIP response after initial request handling.
+// Leave five more minutes for that work and for a server timeout to reach the client.
+const EXPORT_REQUEST_TIMEOUT_MS = 35 * 60 * 1000;
+
 function downloadFileName(contentDisposition: unknown, fallback: string) {
   if (typeof contentDisposition !== 'string') return fallback;
 
@@ -122,23 +126,35 @@ export async function downloadAdminSectionExport({
   );
   include.forEach(key => params.append('include', key));
 
-  const response = await apiClient.get<ArrayBuffer>(
-    `${ENDPOINTS.ADMIN.SECTION_EXPORTS}?${params.toString()}`,
-    { responseType: 'arraybuffer' },
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    EXPORT_REQUEST_TIMEOUT_MS,
   );
-  const bytes = new Uint8Array(response.data);
-  if (!hasCompleteZipDirectory(bytes)) {
-    throw new Error(
-      'ZIP 파일이 완전히 전송되지 않았습니다. 다시 시도해 주세요.',
+  try {
+    const response = await apiClient.get<ArrayBuffer>(
+      `${ENDPOINTS.ADMIN.SECTION_EXPORTS}?${params.toString()}`,
+      {
+        responseType: 'arraybuffer',
+        signal: controller.signal,
+      },
     );
-  }
-  const fallbackName = `${year}-${semester}_분반-${sectionIds.join('-')}_데이터.zip`;
+    const bytes = new Uint8Array(response.data);
+    if (!hasCompleteZipDirectory(bytes)) {
+      throw new Error(
+        'ZIP 파일이 완전히 전송되지 않았습니다. 다시 시도해 주세요.',
+      );
+    }
+    const fallbackName = `${year}-${semester}_분반-${sectionIds.join('-')}_데이터.zip`;
 
-  return {
-    file: new Blob([response.data], { type: 'application/zip' }),
-    fileName: downloadFileName(
-      response.headers['content-disposition'],
-      fallbackName,
-    ),
-  };
+    return {
+      file: new Blob([response.data], { type: 'application/zip' }),
+      fileName: downloadFileName(
+        response.headers['content-disposition'],
+        fallbackName,
+      ),
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
