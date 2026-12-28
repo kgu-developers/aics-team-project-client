@@ -1,9 +1,9 @@
-import type { AdminSectionExportInclude } from '@aics/api-client';
+import type { ProfessorExportKey } from '../lib/professorExportSchema';
 
 export const exportGroups: {
   label: string;
   items: {
-    key: AdminSectionExportInclude;
+    key: ProfessorExportKey;
     label: string;
     description?: string;
   }[];
@@ -38,19 +38,22 @@ export const exportGroups: {
     ],
   },
   {
-    label: '평가·성적',
+    label: '평가',
     items: [
       { key: 'presentationEvaluation', label: '발표 평가' },
       { key: 'peerEvaluation', label: '상호 평가' },
-      { key: 'grade', label: '성적' },
     ],
   },
   {
     label: '운영',
     items: [
       { key: 'milestone', label: '진행 일정' },
-      { key: 'requiredArtifact', label: '필수 산출물 설정' },
-      { key: 'auditLog', label: '감사 로그' },
+      {
+        key: 'requiredArtifact',
+        label: '산출물 설정',
+        description: '진행 단계별 필수·선택 제출 항목',
+      },
+      { key: 'auditLog', label: '팀 변경 이력' },
     ],
   },
 ];
