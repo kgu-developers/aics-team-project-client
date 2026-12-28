@@ -29,6 +29,7 @@ export const ENDPOINTS = {
       `/api/v1/users/${studentNumber}/password`,
   },
   ADMIN: {
+    SECTION_EXPORTS: '/api/v1/admin/exports',
     OOP_COURSES: '/api/v1/admin/courses',
     OOP_COURSE: (courseId: string | number) =>
       `/api/v1/admin/courses/${courseId}`,

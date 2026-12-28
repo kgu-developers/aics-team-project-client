@@ -76,6 +76,8 @@ export type {
 } from '@astryxdesign/core/StatusDot';
 export { Table, proportional } from '@astryxdesign/core/Table';
 export type { TableColumn, TableProps } from '@astryxdesign/core/Table';
+export { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+export type { CheckboxInputProps } from '@astryxdesign/core/CheckboxInput';
 export {
   CheckboxList,
   CheckboxListItem,
