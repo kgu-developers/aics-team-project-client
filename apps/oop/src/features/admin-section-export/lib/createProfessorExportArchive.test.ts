@@ -7,6 +7,13 @@ import { createProfessorExportArchive } from './createProfessorExportArchive';
 const originalRoot = '2026-2_학기종료_데이터/';
 const namedRoot = '2026-2학기_데이터내려받기_1111분반_교수자용/';
 
+async function loadZipWorkbook(zip: JSZip, path: string) {
+  const workbook = new ExcelJS.Workbook();
+  const bytes = await zip.file(path)!.async('uint8array');
+  await workbook.xlsx.load(bytes as unknown as ExcelJS.Buffer);
+  return workbook;
+}
+
 async function sectionArchive(extraSheet?: string, withMeetingSheet = false) {
   const workbook = new ExcelJS.Workbook();
   const team = workbook.addWorksheet('팀현황');
@@ -48,11 +55,9 @@ describe('교수자용 분반 내보내기', () => {
       archiveRootName: namedRoot.slice(0, -1),
     });
     const zip = await JSZip.loadAsync(result.bytes);
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(
-      await zip
-        .file(`${namedRoot}1111분반/1111분반_학기데이터.xlsx`)!
-        .async('nodebuffer'),
+    const workbook = await loadZipWorkbook(
+      zip,
+      `${namedRoot}1111분반/1111분반_학기데이터.xlsx`,
     );
 
     expect(workbook.worksheets.map(sheet => sheet.name)).toEqual([
@@ -142,9 +147,8 @@ describe('교수자용 분반 내보내기', () => {
   it('상호평가 이름 연결에는 명단을 사용하되 선택하지 않은 명단 시트는 제외한다', async () => {
     const zip = await JSZip.loadAsync(await sectionArchive());
     zip.remove(`${originalRoot}분반04/회의록/`);
-    const source = new ExcelJS.Workbook();
     const workbookPath = `${originalRoot}분반04/분반04_학기결과.xlsx`;
-    await source.xlsx.load(await zip.file(workbookPath)!.async('nodebuffer'));
+    const source = await loadZipWorkbook(zip, workbookPath);
     const students = source.addWorksheet('학생명단');
     students.addRow(['학번', '이름']);
     students.addRow(['20260001', '학생 A']);
@@ -162,10 +166,7 @@ describe('교수자용 분반 내보내기', () => {
       },
     );
     const output = await JSZip.loadAsync(result.bytes);
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(
-      await output.file(workbookPath)!.async('nodebuffer'),
-    );
+    const workbook = await loadZipWorkbook(output, workbookPath);
     expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(['상호 평가']);
     const table = result.reports[0]!.report.tables[0]!;
     expect(

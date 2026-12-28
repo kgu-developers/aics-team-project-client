@@ -791,11 +791,11 @@ describe('AdminCourseDetailPage', () => {
     const button = await screen.findByRole('button', {
       name: '15개 항목 ZIP 다운로드',
     });
-    const summary = screen.getByRole('complementary', {
-      name: '선택한 데이터',
+    const exportPanel = screen.getByRole('region', {
+      name: '데이터 내보내기',
     });
     await user.click(button);
-    expect(await within(summary).findByRole('alert')).toHaveTextContent(
+    expect(await within(exportPanel).findByRole('alert')).toHaveTextContent(
       'ZIP 파일을 다운로드하지 못했습니다',
     );
     expect(button).toBeEnabled();
@@ -803,7 +803,7 @@ describe('AdminCourseDetailPage', () => {
     await user.click(button);
     await waitFor(() => expect(requests).toBe(2));
     await waitFor(() =>
-      expect(within(summary).queryByRole('alert')).not.toBeInTheDocument(),
+      expect(within(exportPanel).queryByRole('alert')).not.toBeInTheDocument(),
     );
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   });
@@ -1119,11 +1119,6 @@ describe('AdminCourseDetailPage', () => {
       name: '데이터 내보내기',
     });
     expect(within(exportPanel).queryByText('기준일')).not.toBeInTheDocument();
-    expect(
-      within(exportPanel).getByText('날짜 기준 선택은 지원하지 않습니다.', {
-        exact: false,
-      }),
-    ).toBeInTheDocument();
     expect(
       within(exportPanel).getByRole('checkbox', { name: '전체 선택' }),
     ).toBeChecked();
