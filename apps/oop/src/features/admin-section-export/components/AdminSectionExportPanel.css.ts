@@ -13,10 +13,12 @@ export const heading = style({
   gap: tokens.spacing[1],
 });
 
-export const context = style({
+export const descriptionRow = style({
+  alignItems: 'flex-start',
   display: 'flex',
   flexWrap: 'wrap',
   gap: tokens.spacing[2],
+  justifyContent: 'space-between',
 });
 
 export const itemGrid = style({
@@ -71,14 +73,6 @@ export const downloadError = style({
   borderRadius: tokens.radius.element,
   flexBasis: '100%',
   padding: tokens.spacing[3],
-});
-
-export const header = style({
-  alignItems: 'flex-start',
-  display: 'flex',
-  flexWrap: 'wrap',
-  gap: tokens.spacing[3],
-  justifyContent: 'space-between',
 });
 
 export const actions = style({

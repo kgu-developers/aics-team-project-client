@@ -1,7 +1,4 @@
-import type {
-  AdminOopSectionDto,
-  AdminSectionExportInclude,
-} from '@aics/api-client';
+import type { AdminSectionExportInclude } from '@aics/api-client';
 import {
   Button,
   Card,
@@ -12,9 +9,6 @@ import {
   Text,
 } from '@aics/design-system';
 
-import { formatAdminSectionLabel } from '~/shared/lib/formatAdminSectionLabel';
-
-import { semesterLabel } from '~/features/admin-course/model/courseLabels';
 import {
   allExportKeys,
   exportGroups,
@@ -23,7 +17,6 @@ import {
 import * as styles from './AdminSectionExportPanel.css';
 
 export default function AdminSectionExportPanel({
-  section,
   selectedKeys,
   isDownloading,
   downloadError,
@@ -31,7 +24,6 @@ export default function AdminSectionExportPanel({
   onDownload,
   onSelectionChange,
 }: {
-  section: AdminOopSectionDto;
   selectedKeys: AdminSectionExportInclude[];
   isDownloading: boolean;
   downloadError: string | null;
@@ -65,40 +57,24 @@ export default function AdminSectionExportPanel({
         <Heading id='section-export-title' level={2}>
           데이터 내보내기
         </Heading>
-        <Text color='secondary'>
-          상위 항목을 선택하면 포함된 항목이 모두 선택됩니다. 필요한 항목만
-          빼거나 더할 수 있습니다.
-        </Text>
-      </div>
-
-      <Card padding={4}>
-        <div className={styles.context}>
-          <Text weight='medium'>{formatAdminSectionLabel(section)}</Text>
-          <Text color='secondary'>
-            {section.course.year}년 {semesterLabel(section.course.semester)}
-          </Text>
-        </div>
-      </Card>
-
-      <div className={styles.header}>
-        <div className={styles.heading}>
-          <Heading level={3}>내보낼 항목</Heading>
+        <div className={styles.descriptionRow}>
           <Text color='secondary' type='supporting'>
-            전체 {allExportKeys.length}개 중 {selectedKeys.length}개 선택
+            상위 항목을 선택하면 포함된 항목이 모두 선택됩니다. 필요한 항목만
+            빼거나 더할 수 있습니다.
           </Text>
+          <CheckboxInput
+            isDisabled={isDownloading}
+            label='전체 선택'
+            onChange={checked => selectKeys(allExportKeys, checked)}
+            value={
+              allSelected
+                ? true
+                : selectedKeys.length === 0
+                  ? false
+                  : 'indeterminate'
+            }
+          />
         </div>
-        <CheckboxInput
-          isDisabled={isDownloading}
-          label='전체 선택'
-          onChange={checked => selectKeys(allExportKeys, checked)}
-          value={
-            allSelected
-              ? true
-              : selectedKeys.length === 0
-                ? false
-                : 'indeterminate'
-          }
-        />
       </div>
 
       <div className={styles.contentLayout}>
@@ -157,18 +133,8 @@ export default function AdminSectionExportPanel({
                 선택한 데이터 · {selectedKeys.length}개
               </Heading>
               <Text color='secondary' type='supporting'>
-                분반별 엑셀을 선택 항목당 한 시트로 정리합니다. 파일은 서버가
-                선택 항목에 제공한 것만 포함하며, 항목에 따라 제출 원본이 없을
-                수 있습니다.
+                선택한 항목을 분반별 엑셀과 서버가 제공한 파일로 내려받습니다.
               </Text>
-              {selectedSet.has('peerEvaluation') ? (
-                <Text color='secondary' type='supporting'>
-                  익명 평가는 학생 간 익명입니다. 담당 교수자용 파일에는 평가자
-                  이름·학번과 서술 답변이 포함되므로 학생에게 공유하지 마세요.
-                  이름 연결에 필요한 수강생·팀 자료는 함께 조회하며, 선택하지
-                  않은 명단 시트는 파일에 넣지 않습니다.
-                </Text>
-              ) : null}
               {exportGroups.map(group => {
                 const selectedItems = group.items.filter(item =>
                   selectedSet.has(item.key),

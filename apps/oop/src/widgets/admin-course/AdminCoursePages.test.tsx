@@ -525,7 +525,9 @@ describe('AdminCourseDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: '데이터 내보내기' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('전체 15개 중 15개 선택')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '선택한 데이터 · 15개' }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: '전체 선택' }));
     expect(
       screen.getByRole('button', { name: '0개 항목 ZIP 다운로드' }),
@@ -574,9 +576,6 @@ describe('AdminCourseDetailPage', () => {
     await screen.findByRole('heading', { name: '데이터 내보내기' });
     await user.click(screen.getByRole('checkbox', { name: '전체 선택' }));
     await user.click(screen.getByRole('checkbox', { name: '상호 평가' }));
-    expect(
-      screen.getByText(/담당 교수자용 파일에는 평가자/),
-    ).toBeInTheDocument();
     await user.click(
       screen.getByRole('button', { name: '1개 항목 ZIP 다운로드' }),
     );
@@ -1123,7 +1122,9 @@ describe('AdminCourseDetailPage', () => {
       within(exportPanel).getByRole('checkbox', { name: '전체 선택' }),
     ).toBeChecked();
     expect(
-      within(exportPanel).getByText('전체 15개 중 15개 선택'),
+      within(exportPanel).getByRole('heading', {
+        name: '선택한 데이터 · 15개',
+      }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),

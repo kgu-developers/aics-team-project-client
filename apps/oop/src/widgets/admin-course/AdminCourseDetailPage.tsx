@@ -655,7 +655,6 @@ export default function AdminCourseDetailPage({
           onSelectionChange={include =>
             sectionExportDownload.select(detailSection.id, include)
           }
-          section={detailSection}
           selectedKeys={sectionExportDownload.selectionFor(detailSection.id)}
         />
       ) : null}
