@@ -131,7 +131,9 @@ export default function AdminSectionExportPanel({
                   isLabelHidden
                   label={group.label}
                   onChange={values => updateGroup(groupKeys, values)}
-                  value={selectedKeys.filter(key => groupKeys.includes(key))}
+                  value={selectedKeys.filter(key =>
+                    groupKeys.some(groupKey => groupKey === key),
+                  )}
                 >
                   {group.items.map(item => (
                     <CheckboxListItem
@@ -155,8 +157,18 @@ export default function AdminSectionExportPanel({
                 선택한 데이터 · {selectedKeys.length}개
               </Heading>
               <Text color='secondary' type='supporting'>
-                ZIP에 포함할 항목만 표시됩니다.
+                분반별 엑셀을 선택 항목당 한 시트로 정리합니다. 파일은 서버가
+                선택 항목에 제공한 것만 포함하며, 항목에 따라 제출 원본이 없을
+                수 있습니다.
               </Text>
+              {selectedSet.has('peerEvaluation') ? (
+                <Text color='secondary' type='supporting'>
+                  익명 평가는 학생 간 익명입니다. 담당 교수자용 파일에는 평가자
+                  이름·학번과 서술 답변이 포함되므로 학생에게 공유하지 마세요.
+                  이름 연결에 필요한 수강생·팀 자료는 함께 조회하며, 선택하지
+                  않은 명단 시트는 파일에 넣지 않습니다.
+                </Text>
+              ) : null}
               {exportGroups.map(group => {
                 const selectedItems = group.items.filter(item =>
                   selectedSet.has(item.key),
@@ -177,28 +189,24 @@ export default function AdminSectionExportPanel({
               {selectedKeys.length === 0 ? (
                 <Text color='secondary'>내보낼 항목을 선택해 주세요.</Text>
               ) : null}
-              {downloadError ? (
-                <div role='alert' className={styles.downloadError}>
-                  {downloadError}
-                </div>
-              ) : null}
-              <Button
-                isDisabled={selectedKeys.length === 0 || isDownloading}
-                isLoading={isDownloading}
-                label={`${selectedKeys.length}개 항목 ZIP 다운로드`}
-                onClick={() => onDownload(selectedKeys)}
-                variant='primary'
-              />
             </div>
           </Card>
         </aside>
       </div>
 
       <div className={styles.actions}>
-        <Text color='secondary' type='supporting'>
-          날짜 기준 선택은 지원하지 않습니다. 항목마다 조회 시점이 조금 다를 수
-          있습니다.
-        </Text>
+        {downloadError ? (
+          <div role='alert' className={styles.downloadError}>
+            {downloadError}
+          </div>
+        ) : null}
+        <Button
+          isDisabled={selectedKeys.length === 0 || isDownloading}
+          isLoading={isDownloading}
+          label={`${selectedKeys.length}개 항목 ZIP 다운로드`}
+          onClick={() => onDownload(selectedKeys)}
+          variant='primary'
+        />
       </div>
     </section>
   );

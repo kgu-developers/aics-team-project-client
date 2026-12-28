@@ -73,6 +73,18 @@ import {
 import { authHandlers } from '~/mocks/handlers/auth';
 import { sectionHandlers } from '~/mocks/handlers/section';
 
+// This screen suite exercises request, download and locking behavior. Workbook
+// conversion is exercised separately against the downloaded sample file.
+vi.mock(
+  '~/features/admin-section-export/lib/createProfessorExportArchive',
+  () => ({
+    createProfessorExportArchive: async (bytes: ArrayBuffer) => ({
+      bytes: new Uint8Array(bytes),
+      reports: [],
+    }),
+  }),
+);
+
 const server = setupServer(
   ...adminCourseHandlers,
   ...adminSectionHandlers,
@@ -513,7 +525,7 @@ describe('AdminCourseDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: '데이터 내보내기' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('전체 16개 중 16개 선택')).toBeInTheDocument();
+    expect(screen.getByText('전체 15개 중 15개 선택')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: '전체 선택' }));
     expect(
       screen.getByRole('button', { name: '0개 항목 ZIP 다운로드' }),
@@ -532,7 +544,47 @@ describe('AdminCourseDetailPage', () => {
     expect(new Set(params.getAll('include'))).toEqual(
       new Set(['proposal', 'message']),
     );
-    await waitFor(() => expect(downloadedFileName).toBe('section-export.zip'));
+    await waitFor(() =>
+      expect(downloadedFileName).toBe(
+        '2026-2학기_데이터내려받기_OOP-01분반_교수자용.zip',
+      ),
+    );
+  });
+
+  it('상호 평가만 선택해도 이름 연결용 팀·수강생 명단을 함께 요청한다', async () => {
+    const user = userEvent.setup();
+    setProfessorSession();
+    let requestUrl = '';
+    server.use(
+      http.get(
+        `${API_BASE_URL}${ENDPOINTS.ADMIN.SECTION_EXPORTS}`,
+        ({ request }) => {
+          requestUrl = request.url;
+          return HttpResponse.arrayBuffer(validZip, {
+            headers: { 'Content-Type': 'application/zip' },
+          });
+        },
+      ),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:section-export');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    renderAt('/admin/sections/1?sectionId=1&tab=export');
+    await screen.findByRole('heading', { name: '데이터 내보내기' });
+    await user.click(screen.getByRole('checkbox', { name: '전체 선택' }));
+    await user.click(screen.getByRole('checkbox', { name: '상호 평가' }));
+    expect(
+      screen.getByText(/담당 교수자용 파일에는 평가자/),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: '1개 항목 ZIP 다운로드' }),
+    );
+
+    await waitFor(() => expect(requestUrl).not.toBe(''));
+    expect(new Set(new URL(requestUrl).searchParams.getAll('include'))).toEqual(
+      new Set(['team', 'students', 'peerEvaluation']),
+    );
   });
 
   it('상위 항목 선택 후 하위 항목을 빼면 일부 선택과 요약을 갱신한다', async () => {
@@ -587,7 +639,7 @@ describe('AdminCourseDetailPage', () => {
 
     renderAt('/admin/sections/1?sectionId=1&tab=export');
     const button = await screen.findByRole('button', {
-      name: '16개 항목 ZIP 다운로드',
+      name: '15개 항목 ZIP 다운로드',
     });
     fireEvent.click(button);
     fireEvent.click(button);
@@ -628,7 +680,7 @@ describe('AdminCourseDetailPage', () => {
     await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
     fireEvent.click(
       await screen.findByRole('button', {
-        name: '15개 항목 ZIP 다운로드',
+        name: '14개 항목 ZIP 다운로드',
       }),
     );
     await waitFor(() => expect(requests).toBe(1));
@@ -646,7 +698,7 @@ describe('AdminCourseDetailPage', () => {
       within(tabs).getByRole('button', { name: '데이터 내보내기' }),
     );
     const reopenedButton = await screen.findByRole('button', {
-      name: '15개 항목 ZIP 다운로드',
+      name: '14개 항목 ZIP 다운로드',
     });
     expect(
       screen.getByRole('checkbox', { name: '사전 정보' }),
@@ -691,7 +743,7 @@ describe('AdminCourseDetailPage', () => {
     await screen.findByRole('checkbox', { name: '사전 정보' });
     await user.click(screen.getByRole('checkbox', { name: '사전 정보' }));
     fireEvent.click(
-      screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),
+      screen.getByRole('button', { name: '14개 항목 ZIP 다운로드' }),
     );
     await waitFor(() => expect(requests).toBe(1));
 
@@ -706,7 +758,7 @@ describe('AdminCourseDetailPage', () => {
     });
 
     const reopenedButton = await screen.findByRole('button', {
-      name: '15개 항목 ZIP 다운로드',
+      name: '14개 항목 ZIP 다운로드',
     });
     expect(reopenedButton).toBeDisabled();
     fireEvent.click(reopenedButton);
@@ -737,7 +789,7 @@ describe('AdminCourseDetailPage', () => {
 
     renderAt('/admin/sections/1?sectionId=1&tab=export');
     const button = await screen.findByRole('button', {
-      name: '16개 항목 ZIP 다운로드',
+      name: '15개 항목 ZIP 다운로드',
     });
     const summary = screen.getByRole('complementary', {
       name: '선택한 데이터',
@@ -768,7 +820,7 @@ describe('AdminCourseDetailPage', () => {
     const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
     await user.click(
       await screen.findByRole('button', {
-        name: '16개 항목 ZIP 다운로드',
+        name: '15개 항목 ZIP 다운로드',
       }),
     );
     expect(
@@ -802,7 +854,7 @@ describe('AdminCourseDetailPage', () => {
     });
 
     const button = await screen.findByRole('button', {
-      name: '16개 항목 ZIP 다운로드',
+      name: '15개 항목 ZIP 다운로드',
     });
     expect(button).toBeEnabled();
     expect(
@@ -842,7 +894,7 @@ describe('AdminCourseDetailPage', () => {
     const router = renderAt('/admin/sections/1?sectionId=1&tab=export');
     fireEvent.click(
       await screen.findByRole('button', {
-        name: '16개 항목 ZIP 다운로드',
+        name: '15개 항목 ZIP 다운로드',
       }),
     );
     await waitFor(() => expect(requests).toBe(1));
@@ -860,7 +912,7 @@ describe('AdminCourseDetailPage', () => {
     });
 
     const button = await screen.findByRole('button', {
-      name: '16개 항목 ZIP 다운로드',
+      name: '15개 항목 ZIP 다운로드',
     });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -889,7 +941,7 @@ describe('AdminCourseDetailPage', () => {
     renderAt('/admin/sections/1?sectionId=1&tab=export');
     await screen.findByRole('heading', { name: '데이터 내보내기' });
     await user.click(
-      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+      screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),
     );
 
     expect(
@@ -911,7 +963,7 @@ describe('AdminCourseDetailPage', () => {
     renderAt('/admin/sections/1?sectionId=1&tab=export');
     await screen.findByRole('heading', { name: '데이터 내보내기' });
     await user.click(
-      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+      screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),
     );
 
     expect(
@@ -1076,10 +1128,10 @@ describe('AdminCourseDetailPage', () => {
       within(exportPanel).getByRole('checkbox', { name: '전체 선택' }),
     ).toBeChecked();
     expect(
-      within(exportPanel).getByText('전체 16개 중 16개 선택'),
+      within(exportPanel).getByText('전체 15개 중 15개 선택'),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: '16개 항목 ZIP 다운로드' }),
+      screen.getByRole('button', { name: '15개 항목 ZIP 다운로드' }),
     ).toBeEnabled();
   });
 

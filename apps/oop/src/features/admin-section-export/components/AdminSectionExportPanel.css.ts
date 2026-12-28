@@ -69,6 +69,7 @@ export const downloadError = style({
   background: 'var(--color-background-muted)',
   border: '1px solid var(--color-border-emphasized)',
   borderRadius: tokens.radius.element,
+  flexBasis: '100%',
   padding: tokens.spacing[3],
 });
 
@@ -82,8 +83,20 @@ export const header = style({
 
 export const actions = style({
   alignItems: 'center',
+  background: tokens.color.background.body,
+  borderTop: '1px solid var(--color-border)',
+  bottom: 0,
   display: 'flex',
   flexWrap: 'wrap',
   gap: tokens.spacing[3],
-  justifyContent: 'space-between',
+  justifyContent: 'flex-end',
+  padding: `${tokens.spacing[3]} 0`,
+  position: 'sticky',
+  zIndex: 2,
+  '@media': {
+    '(max-width: 720px)': {
+      alignItems: 'stretch',
+      flexDirection: 'column',
+    },
+  },
 });
