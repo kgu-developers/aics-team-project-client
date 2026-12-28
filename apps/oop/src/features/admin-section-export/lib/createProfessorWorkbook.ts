@@ -124,6 +124,7 @@ export async function createProfessorWorkbook(
     tables: [],
   };
   for (const category of categories) {
+    const isPeerEvaluation = category.key === 'peerEvaluation';
     const sources = category.tables.flatMap(definition => {
       const data = tables.find(item => item.name === definition.source);
       return data ? [{ definition, data }] : [];
@@ -131,7 +132,7 @@ export async function createProfessorWorkbook(
     if (!sources.length)
       throw new Error(`'${category.name}' 원본 시트가 응답에 없습니다.`);
     const sheet = target.addWorksheet(category.name, {
-      views: [{ state: 'frozen', ySplit: 4 }],
+      views: [{ state: 'frozen', ySplit: isPeerEvaluation ? 5 : 4 }],
       pageSetup: {
         orientation: 'landscape',
         fitToPage: true,
@@ -171,6 +172,25 @@ export async function createProfessorWorkbook(
         name: '맑은 고딕',
         size: 10,
         color: { argb: '526779' },
+      };
+    }
+    if (isPeerEvaluation) {
+      const notice = sheet.addRow([
+        '익명 설정은 학생 간 익명입니다. 담당 교수자용 파일에는 평가자 이름·학번과 서술 답변이 포함됩니다.',
+      ]);
+      sheet.mergeCells(notice.number, 1, notice.number, 8);
+      notice.height = 45;
+      notice.getCell(1).alignment = { vertical: 'middle', wrapText: true };
+      notice.getCell(1).font = {
+        name: '맑은 고딕',
+        size: 10,
+        bold: true,
+        color: { argb: navy },
+      };
+      notice.getCell(1).fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'DFEAF3' },
       };
     }
     for (const { definition, data } of sources) {

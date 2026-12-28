@@ -168,6 +168,9 @@ describe('교수자용 분반 내보내기', () => {
     const output = await JSZip.loadAsync(result.bytes);
     const workbook = await loadZipWorkbook(output, workbookPath);
     expect(workbook.worksheets.map(sheet => sheet.name)).toEqual(['상호 평가']);
+    expect(workbook.getWorksheet('상호 평가')!.getCell('A5').text).toContain(
+      '익명 설정은 학생 간 익명입니다',
+    );
     const table = result.reports[0]!.report.tables[0]!;
     expect(
       workbook.getWorksheet('상호 평가')!.getRow(table.firstDataRow).getCell(1)
